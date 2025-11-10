@@ -1,6 +1,6 @@
 #!/bin/bash
 # Session Summary Update Script
-# Automatically updates the session summary and pushes to GitHub
+# Automatically updates the session summary and pushes to GitHub + Google Drive
 
 set -e
 
@@ -29,46 +29,50 @@ fi
 # Check if there are changes
 if git diff --quiet && git diff --cached --quiet; then
     echo "✓ No changes detected. Repository is up to date."
-    exit 0
-fi
+else
+    # Stage changes
+    echo "✓ Staging changes..."
+    git add -A
 
-# Stage changes
-echo "✓ Staging changes..."
-git add -A
-
-# Create commit
-echo "✓ Creating commit..."
-git commit -m "Update session summary - $TIMESTAMP
+    # Create commit
+    echo "✓ Creating commit..."
+    git commit -m "Update session summary - $TIMESTAMP
 
 Automated update via closing script
 
 🤖 Generated with Claude Code (claude.ai/code)" || {
-    echo "⚠ Nothing to commit (might be up to date)"
-    exit 0
-}
+        echo "⚠ Nothing to commit (might be up to date)"
+    }
+fi
 
 # Push to GitHub (if remote is configured)
 if git remote get-url origin &> /dev/null; then
     echo "✓ Pushing to GitHub..."
-    git push origin master || git push origin main || {
-        echo "⚠ Push failed. You may need to set up the remote or authenticate."
+    git push origin master 2>/dev/null || git push origin main 2>/dev/null || {
+        echo "⚠ Push failed. You may need to authenticate."
         echo "  Run: gh auth login"
-        echo "  Or manually set remote: git remote add origin <your-repo-url>"
         exit 1
     }
     echo "✓ Successfully pushed to GitHub!"
 else
     echo "⚠ No remote repository configured."
-    echo ""
-    echo "To set up GitHub remote:"
-    echo "1. Create repo on GitHub: https://github.com/new"
-    echo "   Repository name: claude_is_a_beast"
-    echo "2. Then run:"
-    echo "   cd $REPO_DIR"
-    echo "   git remote add origin https://github.com/YOUR_USERNAME/claude_is_a_beast.git"
-    echo "   git push -u origin master"
-    echo ""
+    echo "  Run: bash /home/mtez/SETUP_GITHUB_AND_GDRIVE.sh"
     echo "✓ Changes committed locally (not pushed)"
+fi
+
+# Sync to Google Drive (if rclone is configured)
+if command -v rclone &> /dev/null; then
+    if rclone listremotes | grep -q "gdrive:"; then
+        echo "✓ Syncing to Google Drive..."
+        rclone copy "$SUMMARY_SOURCE" "gdrive:Claude Sessions/" 2>/dev/null && {
+            echo "✓ Session summary synced to Google Drive!"
+        } || {
+            echo "⚠ Google Drive sync failed (you may need to reauth)"
+        }
+    else
+        echo "⚠ Google Drive not configured."
+        echo "  Run: bash /home/mtez/SETUP_GITHUB_AND_GDRIVE.sh"
+    fi
 fi
 
 echo ""
